@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator Laporan AlfatihNet</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+    /* Kontainer utama di layar monitor */
+    .chart-wrapper {
+        width: 100%;
+        margin-bottom: 2rem;
+    }
+
+    .chart-container { 
+        position: relative; 
+        height: 300px; 
+        width: 100%;
+    }
+
+    @media print {
+        .no-print { display: none !important; }
+        body { background: white !important; padding: 0 !important; margin: 0 !important; }
+        .print-area { box-shadow: none; border: none; width: 100%; padding: 0; }
+        
+        /* PAKSA UKURAN GRAFIK JADI MUNGIL & GESER KIRI */
+        .chart-wrapper {
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+            margin-bottom: 10px !important;
+            width: 60% !important; 
+            display: block !important; 
+            float: left !important; 
+            clear: both;
+        }
+
+        .chart-container {
+            height: 110px !important; 
+            width: 100% !important;
+        }
+
+        canvas {
+            max-width: 100% !important;
+            height: 110px !important;
+        }
+
+        /* --- PERBAIKAN UKURAN TEKS DI SINI --- */
+        
+        /* Judul Utama (LAPORAN TRAFIK) */
+        h2 { font-size: 1.8rem !important; margin-bottom: 5px !important; } 
+        
+        /* Sub Judul (1. Statistik Utama, 2. Tabel Analisis, 3. Analisa Insiden) */
+        h4.font-bold { 
+        font-size: 1.15rem !important; /* Ukuran diturunkan agar pas */
+        font-weight: 700 !important;  /* Tebal standar (Bold) */
+        color: #111827 !important;    /* Warna hitam elegan */
+        margin-top: 15px !important; 
+        margin-bottom: 8px !important;
+        border-bottom: 1.5px solid #d1d5db !important; /* Garis bawah lebih tipis dan halus */
+        display: block !important;
+        width: 100% !important;
+        clear: both;
+    }
+
+    /* Ukuran teks isi (List dan Tabel) agar tetap nyaman dibaca */
+    .print-area li, .print-area p, .print-area td, .print-area span {
+        font-size: 10.5pt !important;
+    }
+
+        /* Teks Deskripsi di bawah judul */
+        .text-xs { font-size: 10px !important; }
+
+        /* Ukuran teks isi (List dan Tabel) */
+        .print-area li, .print-area p, .print-area td, .print-area span {
+            font-size: 11pt !important;
+        }
+    }
+    
+    [contenteditable="true"]:focus { outline: 2px solid #3b82f6; padding: 2px; border-radius: 4px; }
+</style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <div class="no-print bg-white p-6 rounded-xl shadow-md mb-8 border-l-4 border-blue-600">
+            <h1 class="text-2xl font-bold mb-4 text-blue-600">PRTG Report Generator v3.2</h1>
+            <textarea id="rawInput" class="w-full h-48 p-4 border rounded-lg focus:ring-2 focus:ring-blue-500 font-mono text-xs" placeholder="Paste data mentah PRTG di sini..."></textarea>
+            <button onclick="generateReport()" class="mt-4 bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-bold transition shadow-md">
+                Generate Laporan
+            </button>
+        </div>
+
+        <div id="reportOutput" class="print-area bg-white p-10 rounded-lg shadow-sm hidden">
+            <div class="border-b-2 border-gray-800 pb-4 mb-6 flex justify-between items-center">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 id="editableTitle" contenteditable="true" class="text-3xl font-bold uppercase text-gray-800 tracking-tight">LAPORAN TRAFIK</h2>
+                        <i class="fa-solid fa-pencil text-gray-400 text-xs edit-icon cursor-help"></i>
+                    </div>
+                    <p id="outTimeSpan" class="text-sm text-gray-700 font-medium mt-1"></p>
+                    <p class="text-xs text-gray-500 uppercase tracking-widest mt-1">NOC (Network Operation Center) - AlfatihNet</p>
+                </div>
+                <div class="text-right">
+                    <img src="logo.svg" alt="Logo" class="h-16 w-auto object-contain">
+                </div>
+            </div>
+
+            <div class="mb-8 bg-gray-50 p-6 rounded-xl border border-gray-200 chart-wrapper">
+                <h4 class="text-center text-xs font-bold uppercase text-gray-400 mb-4 tracking-widest">Visualisasi Trafik Keseluruhan</h4>
+                <div class="chart-container">
+                    <canvas id="trafficChart"></canvas>
+                </div>
+            </div>
+            
+            <div style="clear: both;"></div>
+
+            <h3 class="text-lg font-bold bg-gray-800 text-white px-3 py-1 inline-block mb-6 uppercase tracking-wide">RINGKASAN EKSEKUTIF TRAFIK</h3>
+
+            <div class="mb-8">
+                <h4 class="font-bold border-b-2 border-gray-200 pb-1 mb-3 text-gray-700 italic">1. Statistik Utama (Main Stats)</h4>
+                <ul class="space-y-2 ml-4">
+                    <li class="flex items-center"><span class="w-64 text-gray-600">• Trafik Rata-rata (Avg):</span><span id="outAvg" class="font-bold text-gray-900"></span></li>
+                    <li class="flex items-center"><span class="w-64 text-gray-600">• 95th Percentile (Beban Stabil):</span><span id="out95thMain" class="font-bold text-blue-600"></span></li>
+                    <li class="flex items-center"><span class="w-64 text-gray-600">• Trafik Puncak (Peak/Max):</span><span id="outMax" class="font-bold text-red-600"></span></li>
+                    <li class="flex items-center"><span class="w-64 text-gray-600">• Titik Terendah (Trough/Min):</span><span id="outMin" class="font-bold text-orange-700"></span></li>
+                </ul>
+            </div>
+
+            <div class="mb-8">
+                <h4 class="font-bold border-b-2 border-gray-200 pb-1 mb-4 text-gray-700 italic">2. Tabel Analisis Per Zona Waktu</h4>
+                <table class="w-full border-collapse border border-gray-300 text-sm">
+                    <thead>
+                        <tr class="bg-gray-100 text-center font-bold">
+                            <td class="border border-gray-300 p-3">Zona Waktu</td>
+                            <td class="border border-gray-300 p-3 text-left">Karakteristik</td>
+                            <td class="border border-gray-300 p-3">Rata-Rata</td>
+                            <td class="border border-gray-300 p-3 text-blue-700">95th Percentile</td>
+                            <td class="border border-gray-300 p-3">Puncak Tertinggi</td>
+                        </tr>
+                    </thead>
+                    <tbody id="timeZoneTable" class="text-center"></tbody>
+                </table>
+            </div>
+
+            <div class="mb-8">
+                <h4 class="font-bold border-b-2 border-gray-200 pb-1 mb-3 text-gray-700 italic">3. Analisa Insiden (Loss/Down)</h4>
+                <ul class="space-y-2 ml-4 mb-4">
+                    <li class="flex items-center"><span class="w-64 text-gray-600">• Ketersediaan (Uptime):</span><span id="outUptime" class="font-bold text-green-600"></span></li>
+                    <li class="flex items-center"><span class="w-64 text-gray-600">• Total Downtime:</span><span id="outDowntime" class="font-bold text-red-600"></span></li>
+                </ul>
+                <div class="ml-4">
+                    <div class="flex items-center gap-2 mb-2">
+                        <p class="text-sm font-bold text-gray-700">• Catatan Insiden:</p>
+                        <i class="fa-solid fa-pencil text-gray-400 text-xs edit-icon"></i>
+                    </div>
+                    <ul id="outIncidentList" contenteditable="true" class="list-disc ml-6 text-sm text-gray-700 space-y-1 p-2 rounded hover:bg-gray-50 transition"></ul>
+                </div>
+            </div>
+
+            <div class="no-print flex gap-4 mt-10">
+                <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-lg font-bold transition flex items-center gap-2 shadow-lg">
+                    <i class="fa-solid fa-file-pdf"></i> Print / Save PDF
+                </button>
+                <button onclick="location.reload()" class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-bold transition">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let trafficChart = null;
+
+        function generateReport() {
+            const input = document.getElementById('rawInput').value;
+            if(!input) return alert("Silakan paste data mentah PRTG!");
+
+            const timeSpanMatch = input.match(/Report Time Span:\s*(.*)/i);
+            const timeSpan = timeSpanMatch ? timeSpanMatch[1].split('Sensor')[0].trim() : "-";
+            const uptime = (input.match(/Up:\s*(\d+(?:\.\d+)?)\s*%/i) || ["", "0 %"])[1] + " %";
+            const downtime = (input.match(/Down:\s*(\d+(?:\.\d+)?)\s*%/i) || ["", "0 %"])[1] + " %";
+            const downDur = (input.match(/Down:[\d\s.%]+\[(.*?)\]/i) || ["", "-"])[1];
+
+            const allSpeedsStrings = input.match(/\d+(?:,\d+)?\s+Mbit\/s/g) || [];
+            const numericSpeeds = allSpeedsStrings.map(s => parseInt(s.replace(/,/g, '')));
+            const maxVal = numericSpeeds.length > 0 ? Math.max(...numericSpeeds) : 0;
+            const minVal = numericSpeeds.length > 0 ? Math.min(...numericSpeeds.filter(n => n > 0)) : 0;
+            const avgVal = (input.match(/Average\s*\(Traffic\s*In\):\s*([\d,]+)\s*Mbit\/s/i) || ["", "0 Mbit/s"])[1] + " Mbit/s";
+
+            const hourlyRegex = /(\d{1,2}\/\d{1,2}\/\d{4})\s+(\d{1,2}:\d{2}:\d{2}\s+[APM]{2}).*?(\d+(?:,\d+)?)\s+Mbit\/s/g;
+            let match;
+            const fullLabels = [];
+            const fullData = [];
+            const zones = { pagi: { speeds: [] }, siang: { speeds: [] }, malam: { speeds: [] } };
+
+            while ((match = hourlyRegex.exec(input)) !== null) {
+                fullLabels.push(`${match[1]} ${match[2]}`);
+                const speed = parseInt(match[3].replace(/,/g, ''));
+                fullData.push(speed);
+
+                let hour = parseInt(match[2].split(':')[0]);
+                if (match[2].includes('PM') && hour !== 12) hour += 12;
+                if (match[2].includes('AM') && hour === 12) hour = 0;
+
+                if (hour >= 0 && hour < 8) zones.pagi.speeds.push(speed);
+                else if (hour >= 8 && hour < 17) zones.siang.speeds.push(speed);
+                else zones.malam.speeds.push(speed);
+            }
+
+            const ctx = document.getElementById('trafficChart').getContext('2d');
+            if(trafficChart) trafficChart.destroy();
+
+            trafficChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: fullLabels, 
+                    datasets: [{
+                        data: fullData,
+                        borderColor: '#2563eb',
+                        backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                        borderWidth: 1, 
+                        fill: true,
+                        pointRadius: 0,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    layout: { padding: { left: 0, right: 0, top: 0, bottom: 0 } },
+                    plugins: { legend: { display: false }, tooltip: { enabled: true } },
+                    scales: {
+                        x: { display: false },
+                        y: { 
+                            beginAtZero: true, 
+                            grid: { color: '#f3f4f6', drawBorder: false },
+                            ticks: { 
+                                font: { size: 7 }, 
+                                padding: 1,
+                                maxTicksLimit: 4,
+                                callback: function(value) { return value + ' Mb'; }
+                            }
+                        }
+                    }
+                }
+            });
+
+            document.getElementById('outTimeSpan').innerText = "Periode: " + timeSpan;
+            document.getElementById('outAvg').innerText = avgVal;
+            document.getElementById('out95thMain').innerText = Math.floor(maxVal * 0.95) + " Mbit/s";
+            document.getElementById('outMax').innerText = maxVal + " Mbit/s";
+            document.getElementById('outMin').innerText = minVal + " Mbit/s";
+            document.getElementById('outUptime').innerText = uptime;
+            document.getElementById('outDowntime').innerText = `${downtime} (Akumulasi: ${downDur})`;
+
+            const calc = (arr) => {
+                if (arr.length === 0) return { avg: 0, p95: 0, max: 0 };
+                const sorted = [...arr].sort((a, b) => a - b);
+                return {
+                    avg: Math.floor(arr.reduce((a, b) => a + b, 0) / arr.length),
+                    p95: sorted[Math.floor(sorted.length * 0.95)] || sorted[0],
+                    max: Math.max(...arr)
+                };
+            };
+
+            const zS = { pagi: calc(zones.pagi.speeds), siang: calc(zones.siang.speeds), malam: calc(zones.malam.speeds) };
+            document.getElementById('timeZoneTable').innerHTML = `
+                <tr class="border-b"><td class="p-3 border-r font-bold">00:00 - 08:00</td><td class="p-3 border-r text-left italic text-blue-600">Pagi</td><td class="p-3 border-r">${zS.pagi.avg} Mbit/s</td><td class="p-3 border-r font-semibold text-blue-700">${zS.pagi.p95} Mbit/s</td><td class="p-3 font-bold">${zS.pagi.max} Mbit/s</td></tr>
+                <tr class="border-b"><td class="p-3 border-r font-bold">08:00 - 17:00</td><td class="p-3 border-r text-left italic text-orange-600">Siang</td><td class="p-3 border-r">${zS.siang.avg} Mbit/s</td><td class="p-3 border-r font-semibold text-blue-700">${zS.siang.p95} Mbit/s</td><td class="p-3 font-bold">${zS.siang.max} Mbit/s</td></tr>
+                <tr><td class="p-3 border-r font-bold">17:00 - 23:59</td><td class="p-3 border-r text-left italic text-red-600">Malam</td><td class="p-3 border-r">${zS.malam.avg} Mbit/s</td><td class="p-3 border-r font-semibold text-blue-700">${zS.malam.p95} Mbit/s</td><td class="p-3 font-bold">${zS.malam.max} Mbit/s</td></tr>
+            `;
+
+            const incidentRegex = /Down\s+(\d{1,2}\/\d{1,2}\/\d{4})\s+(\d{1,2}:\d{2}:\d{2}\s+[APM]{2})\s+−\s+(\d{1,2}\/\d{1,2}\/\d{4})?\s*(\d{1,2}:\d{2}:\d{2}\s+[APM]{2})\s+\(=(.*?)\)/g;
+            const incidents = [];
+            while ((match = incidentRegex.exec(input)) !== null) {
+                incidents.push(`**${match[1]}**: Terjadi downtime pukul ${match[2].split(':').slice(0,2).join(':')} ${match[2].slice(-2)} - ${match[4].split(':').slice(0,2).join(':')} ${match[4].slice(-2)} (Durasi: ${match[5]})`);
+            }
+            document.getElementById('outIncidentList').innerHTML = incidents.length > 0 ? incidents.map(i => `<li>${i}</li>`).join('') : "<li>Jaringan stabil, tidak ada insiden tercatat.</li>";
+
+            document.getElementById('reportOutput').classList.remove('hidden');
+            document.getElementById('reportOutput').scrollIntoView({behavior: 'smooth'});
+        }
+    </script>
+</body>
+</html>
